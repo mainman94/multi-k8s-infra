@@ -15,6 +15,18 @@ defaultSettings:
   # out. In-place upgrades keep the data on the node's disk across the reboot.
   nodeDrainPolicy: allow-if-replica-is-stopped
   detachManuallyAttachedVolumesWhenCordoned: true
+  # CSI pods ship with no requests (BestEffort), so the scheduler ignores their
+  # memory. Requests sit just above the 7d peak; no limits, an OOMKilled CSI
+  # sidecar stalls attach/detach. Changing this restarts the CSI pods.
+  # Instance-manager/engine-image memory is not configurable in Longhorn.
+  systemManagedCSIComponentsResourceLimits: >-
+    {"csi-attacher":{"requests":{"memory":"80Mi"}},
+    "csi-provisioner":{"requests":{"memory":"80Mi"}},
+    "csi-resizer":{"requests":{"memory":"80Mi"}},
+    "csi-snapshotter":{"requests":{"memory":"80Mi"}},
+    "longhorn-csi-plugin":{"requests":{"memory":"48Mi"}},
+    "node-driver-registrar":{"requests":{"memory":"32Mi"}},
+    "longhorn-liveness-probe":{"requests":{"memory":"32Mi"}}}
 persistence:
   defaultClass: true
   defaultClassReplicaCount: 2

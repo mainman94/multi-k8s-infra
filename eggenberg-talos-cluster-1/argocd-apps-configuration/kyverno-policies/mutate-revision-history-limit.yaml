@@ -1,0 +1,43 @@
+# Lowers revisionHistoryLimit from the Kubernetes default (10) to 3. Each kept
+# revision is an old ReplicaSet/ControllerRevision in etcd that every
+# apiserver caches; ~470 zero-replica ReplicaSets had piled up. ArgoCD rollback
+# comes from git, not old ReplicaSets, so 3 is enough for `kubectl rollout undo`.
+# No ArgoCD drift: no chart in this repo sets the field, and client-side diff
+# ignores fields absent from the desired manifest.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: mutate-revision-history-limit
+  annotations:
+    policies.kyverno.io/title: Default revisionHistoryLimit to 3
+    policies.kyverno.io/category: Resource Hygiene
+    policies.kyverno.io/description: >-
+      Sets revisionHistoryLimit 3 on Deployments, StatefulSets and DaemonSets
+      that carry the default 10. Explicit non-default values are kept.
+spec:
+  # Losing this mutation is harmless; never block a rollout on Kyverno.
+  failurePolicy: Ignore
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          # kube-system is managed by Talos/bootstrap, kyverno must not gate itself.
+          values: [kube-system, kyverno]
+  # Defaulting runs before admission, so an unset field arrives as 10.
+  matchConditions:
+    - name: default-history-limit
+      expression: object.spec.?revisionHistoryLimit.orValue(10) == 10
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{spec: Object.spec{revisionHistoryLimit: 3}}
