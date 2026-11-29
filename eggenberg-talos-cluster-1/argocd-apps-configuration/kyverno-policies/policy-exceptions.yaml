@@ -27,4 +27,9 @@ spec:
         (object.metadata.namespace == 'velero' &&
         (n.startsWith('node-agent') || n.contains('-kopia-maintain-job-') || n.startsWith('repo-maintain-job-'))) ||
         (object.metadata.namespace == 'victoria-metrics-k8s-stack' &&
-        n.startsWith('victoria-metrics-k8s-stack-prometheus-node-exporter')))
+        n.startsWith('victoria-metrics-k8s-stack-prometheus-node-exporter')) ||
+        (object.metadata.namespace == 'trivy-system' &&
+        (n.startsWith('scan-vulnerabilityreport-') || n.startsWith('node-collector-'))))
+      # Trivy applies one scanJob securityContext to both scan jobs and the
+      # node-collector, which must read /var/lib/etcd and kubelet dirs as root
+      # (infra assessment). runAsNonRoot there would break the CIS reports.

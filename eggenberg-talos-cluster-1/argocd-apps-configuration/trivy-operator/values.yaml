@@ -23,6 +23,10 @@ operator:
 
 trivy:
   server:
+    # Chart default 200m; 7d peak is 40m (scan jobs query it briefly).
+    resources:
+      requests:
+        cpu: 50m
     podSecurityContext:
       runAsUser: 65534
       runAsNonRoot: true

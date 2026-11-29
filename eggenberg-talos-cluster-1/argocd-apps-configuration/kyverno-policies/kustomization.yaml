@@ -10,4 +10,5 @@ resources:
   - enforce
   - disallow-latest-tag.yaml
   - mutate-seccomp-runtime-default.yaml
+  - mutate-revision-history-limit.yaml
   - policy-exceptions.yaml
