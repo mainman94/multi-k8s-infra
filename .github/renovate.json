@@ -96,6 +96,22 @@
         "keycloak/keycloak-k8s-resources"
       ],
       "enabled": false
+    },
+    {
+      "description": "Operator and server must run the same Keycloak version and never move backwards (no schema downgrades): one PR for both, always reviewed.",
+      "matchPackageNames": [
+        "keycloak/keycloak-k8s-resources",
+        "ghcr.io/mainman94/keycloak"
+      ],
+      "groupName": "keycloak",
+      "automerge": false
+    },
+    {
+      "description": "Own build from keycloak-build, whose base already waited out the release age there.",
+      "matchPackageNames": [
+        "ghcr.io/mainman94/keycloak"
+      ],
+      "minimumReleaseAge": null
     }
   ]
 }
