@@ -150,6 +150,12 @@ prometheus:
     trustCRDsExist: true
 
 envoy:
+  # Post-quantum status (checked 2026-12, Cilium 1.20.5): the Gateway does NOT
+  # negotiate hybrid X25519MLKEM768 — `openssl s_client -groups X25519MLKEM768`
+  # against the Gateway IP fails with a handshake failure. Internet traffic is
+  # PQ-hybrid only up to Cloudflare; Cloudflare -> Gateway and LAN stay X25519.
+  # Nothing here controls the TLS groups; re-check on Cilium upgrades.
+  #
   # cilium-envoy's own metrics (port 9964, separate Service/ServiceMonitor
   # from cilium-agent above). Feeds contact-api's KEDA prometheus trigger via
   # envoy_cluster_upstream_rq_total (the pmhme chart's ScaledObject).

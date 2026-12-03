@@ -7,6 +7,13 @@ metadata:
   namespace: cilium
 spec:
   secretName: hauptmann-dev-tls
+  # Explicit key algorithm instead of cert-manager's RSA-2048 default (crypto
+  # agility). ECDSA P-256 is accepted by Let's Encrypt and all current clients.
+  # Not post-quantum: no PQ certificates exist in the web PKI yet.
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
   issuerRef:
     name: letsencrypt-cloudflare
     kind: ClusterIssuer
