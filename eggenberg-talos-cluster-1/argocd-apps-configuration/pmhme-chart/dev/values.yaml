@@ -12,7 +12,7 @@ externalSecrets:
     passwordProperty: POSTGRES_PASSWORD_DEV
 web:
   image:
-    tag: 0.32.0
+    tag: 0.32.1
   config:
     STAGE: dev
     LOG_LEVEL: debug
@@ -24,13 +24,13 @@ web:
     UMAMI_WEBSITE_ID: ""
 contactApi:
   image:
-    tag: 0.11.8
+    tag: 0.11.9
 notifierTelegram:
   image:
-    tag: 0.4.10
+    tag: 0.4.11
 notifierEmail:
   image:
-    tag: 0.4.10
+    tag: 0.4.11
 # PostgreSQL 19 in dev first: CNPG runs an offline pg_upgrade when the major
 # version goes up. Promote to test/prod once dev is healthy, then move this
 # into the chart default.
