@@ -23,7 +23,7 @@ prek = "0.6.0"
 # actionlint shells out to shellcheck for `run:` blocks; shellcheck also
 # covers scripts/.
 actionlint = "1.7.12"
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 
 # `make scan`.
 trivy = "0.77.0"
