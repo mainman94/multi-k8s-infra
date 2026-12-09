@@ -12,7 +12,7 @@ externalSecrets:
     passwordProperty: POSTGRES_PASSWORD_DEV
 web:
   image:
-    tag: 0.32.1
+    tag: 0.32.2
   config:
     STAGE: dev
     LOG_LEVEL: debug
