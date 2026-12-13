@@ -1,0 +1,174 @@
+# One pod: the app (API, admin SPA, publisher) writes sites and media to the
+# volume, Caddy serves them. Single replica because of the RWO volume, hence
+# Recreate. Migrations run as an init container with the owner role.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openclubhaus-data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openclubhaus
+  labels:
+    app: openclubhaus
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: openclubhaus
+  template:
+    metadata:
+      labels:
+        app: openclubhaus
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: ghcr.io/mainman94/openclubhouse:sha-a1a4019@sha256:7445f9b7177548496db7ed198eb7af60a1fedaafe44227402ea29fab51249219
+          args: [migrate]
+          env:
+            - name: OCH_MIGRATE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: och-postgres-app
+                  key: uri
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      containers:
+        - name: app
+          image: ghcr.io/mainman94/openclubhouse:sha-a1a4019@sha256:7445f9b7177548496db7ed198eb7af60a1fedaafe44227402ea29fab51249219
+          args: [serve]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OCH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: och-app-db
+                  key: uri
+            - name: OCH_OIDC_ISSUER
+              value: https://auth.hauptmann.dev/realms/openclubhaus
+            - name: OCH_SITE_URL
+              value: https://{slug}.hauptmann.dev/
+            - name: OCH_SITES_DIR
+              value: /srv/sites
+            - name: OCH_MEDIA_DIR
+              value: /srv/media
+            # Every subdomain already in use on hauptmann.dev, so no club can
+            # take it (the app also has its own built-in list, e.g. www).
+            - name: OCH_RESERVED_SLUGS
+              value: >-
+                openclubhouse,argo,argo-workflows-rp,audiobookshelf,auth,bambuddy,bazarr,cloud,collabora,dev,dockhand,domainkey,exercise,firefly-iii,git,grafana,home,id,jellyfin,jellystat,kargo,links,navidrome,paperless,passwords,prowlarr,radarr,registry,rollouts-reverse-proxy,sabnzbd,seerr,simcp,sonarr,status,strapi,swiparr,test,umami,vault,wealth,wopiserver,www
+          envFrom:
+            - secretRef:
+                name: openclubhaus-keycloak
+          volumeMounts:
+            - name: data
+              mountPath: /srv
+            - name: tmp
+              mountPath: /tmp
+          securityContext: *restricted
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+        - name: caddy
+          image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+          args: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+          ports:
+            - name: sites
+              containerPort: 8081
+          volumeMounts:
+            - name: data
+              mountPath: /srv
+              readOnly: true
+            - name: caddyfile
+              mountPath: /etc/caddy
+            - name: caddy-state
+              mountPath: /data
+            - name: caddy-config
+              mountPath: /config
+          securityContext: *restricted
+          readinessProbe:
+            tcpSocket:
+              port: sites
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: sites
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: openclubhaus-data
+        - name: tmp
+          emptyDir: {}
+        - name: caddyfile
+          configMap:
+            name: openclubhaus-caddy
+        - name: caddy-state
+          emptyDir: {}
+        - name: caddy-config
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openclubhaus
+spec:
+  selector:
+    app: openclubhaus
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: sites
+      port: 8081
+      targetPort: sites
