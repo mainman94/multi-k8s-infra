@@ -125,3 +125,17 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+---
+# Baseline for scanners that only know Kubernetes NetworkPolicy: deny all.
+# Cilium unions the allow rules of every policy on a pod, so the Cilium
+# policy above stays the one that decides.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openclubhaus-default-deny
+  namespace: openclubhaus
+spec:
+  podSelector:
+    matchLabels:
+      app: openclubhaus
+  policyTypes: [Ingress, Egress]
