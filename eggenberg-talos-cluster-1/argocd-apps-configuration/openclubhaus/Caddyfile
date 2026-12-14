@@ -1,0 +1,49 @@
+# Serves the published club sites from the shared volume, one directory per
+# slug, on <slug>.hauptmann.dev. Production twin of deploy/caddy/Caddyfile.dev
+# in mainman94/openclubhouse; TLS ends at the Gateway, so plain HTTP here.
+{
+	auto_https off
+	admin off
+	servers {
+		# Cloudflare -> Gateway (private address) -> here: take the visitor
+		# address from CF-Connecting-IP, never from an untrusted peer.
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}
+
+:8081 {
+	# Club sites may only load their own resources: "no third parties".
+	header {
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	encode zstd gzip
+
+	# Only hosts whose first label is a valid slug (same pattern as the API),
+	# so the label can safely become a directory name.
+	@site header_regexp Host ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.hauptmann\.dev$
+	handle @site {
+		# Only the public API (contact and forms) is reachable from club sites.
+		handle /api/public/* {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8080 {
+				header_up X-Forwarded-For {client_ip}
+			}
+		}
+		handle_path /media/* {
+			root * /srv/media/{http.request.host.labels.2}
+			file_server
+		}
+		handle {
+			root * /srv/sites/{http.request.host.labels.2}
+			file_server
+		}
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

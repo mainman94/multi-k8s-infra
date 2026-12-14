@@ -1,0 +1,31 @@
+# openclubhaus (mainman94/openclubhouse): app, CNPG database, Caddy for the club
+# sites. Routes: ../../argocd-apps-configuration/cilium-gateway/service_openclubhaus.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openclubhaus
+  namespace: argocd
+  labels:
+    category: app
+spec:
+  project: homelab
+  source:
+    repoURL: https://github.com/mainman94/multi-k8s-infra
+    targetRevision: main
+    path: "eggenberg-talos-cluster-1/argocd-apps-configuration/openclubhaus"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openclubhaus
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
