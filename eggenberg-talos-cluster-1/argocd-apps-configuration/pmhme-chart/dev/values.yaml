@@ -31,8 +31,3 @@ notifierTelegram:
 notifierEmail:
   image:
     tag: 0.4.11
-# PostgreSQL 19 in dev first: CNPG runs an offline pg_upgrade when the major
-# version goes up. Promote to test/prod once dev is healthy, then move this
-# into the chart default.
-postgres:
-  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie@sha256:e2c68e4775e1972c499bfc4facb44dc9aa4c27da08cac638f47076d81d05be76
