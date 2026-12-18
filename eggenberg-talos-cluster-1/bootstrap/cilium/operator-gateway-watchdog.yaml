@@ -1,0 +1,135 @@
+# Cilium <= 1.20.5 disables its Gateway API controller for good when the CRD
+# check at operator start hits a non-NotFound error, e.g. a 403 while the API
+# server's RBAC cache is still empty after a control-plane restart. Existing
+# routes keep working, but new or changed HTTPRoutes are never programmed.
+# This restarts the operator when an HTTPRoute has had no status for 5 minutes.
+# shortcut: delete this file once Cilium ships cilium/cilium#50615 (v1.20 backport of #49559), likely v1.20.6.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cilium-operator-watchdog
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cilium-operator-watchdog
+rules:
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cilium-operator-watchdog
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cilium-operator-watchdog
+subjects:
+  - kind: ServiceAccount
+    name: cilium-operator-watchdog
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cilium-operator-watchdog
+  namespace: kube-system
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["cilium-operator"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cilium-operator-watchdog
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cilium-operator-watchdog
+subjects:
+  - kind: ServiceAccount
+    name: cilium-operator-watchdog
+    namespace: kube-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cilium-operator-watchdog
+  namespace: kube-system
+data:
+  check.sh: |
+    #!/bin/sh
+    set -eu
+    now=$(date +%s)
+    # Routes older than 5 min that Cilium never wrote a status for.
+    stale=$(kubectl get httproute -A -o json | jq -r --argjson now "$now" '
+      .items[]
+      | select((.status.parents // []) | length == 0)
+      | select($now - (.metadata.creationTimestamp | fromdateiso8601) > 300)
+      | "\(.metadata.namespace)/\(.metadata.name)"')
+    [ -z "$stale" ] && { echo "all HTTPRoutes have a status"; exit 0; }
+    echo "HTTPRoutes without status:"; echo "$stale"
+    # Restart at most every 30 min, so a route Cilium ignores for another reason cannot cause a restart loop.
+    # Epoch seconds in our own annotation: busybox date cannot parse RFC 3339 offsets.
+    last=$(kubectl -n kube-system get deploy cilium-operator \
+      -o jsonpath='{.spec.template.metadata.annotations.cilium-operator-watchdog/restarted-at}')
+    if [ -n "$last" ] && [ $((now - last)) -lt 1800 ]; then
+      echo "watchdog restarted the operator $((now - last))s ago; skipping"; exit 0
+    fi
+    # Same effect as kubectl rollout restart; ArgoCD ignores the extra template annotation.
+    kubectl -n kube-system patch deploy cilium-operator --type merge \
+      -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"cilium-operator-watchdog/restarted-at\":\"$now\"}}}}}"
+    echo "restarted cilium-operator"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cilium-operator-watchdog
+  namespace: kube-system
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      template:
+        spec:
+          serviceAccountName: cilium-operator-watchdog
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+              command: ["/bin/sh", "/scripts/check.sh"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+          volumes:
+            - name: scripts
+              configMap:
+                name: cilium-operator-watchdog
