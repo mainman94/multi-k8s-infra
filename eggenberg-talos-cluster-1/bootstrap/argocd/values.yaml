@@ -54,6 +54,16 @@ configs:
     resource.customizations.ignoreDifferences.apiextensions.k8s.io_CustomResourceDefinition: |
       jsonPointers:
       - /spec/preserveUnknownFields
+    # Kyverno mutate-revision-history-limit sets 3 at admission; charts rendering 10 would loop selfHeal forever
+    resource.customizations.ignoreDifferences.apps_Deployment: |
+      jsonPointers:
+      - /spec/revisionHistoryLimit
+    resource.customizations.ignoreDifferences.apps_DaemonSet: |
+      jsonPointers:
+      - /spec/revisionHistoryLimit
+    resource.customizations.ignoreDifferences.apps_StatefulSet: |
+      jsonPointers:
+      - /spec/revisionHistoryLimit
     resource.exclusions: |
       - apiGroups:
         - ""
