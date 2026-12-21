@@ -55,7 +55,7 @@ initContainers:
     # ponytail: pinned to unreleased main build — only version that gates the
     # x-amz-tagging header (Backblaze B2 rejects it). Repin to the next tagged
     # release > v1.14.2 once one ships with the buildPutObjectInput fix.
-    image: velero/velero-plugin-for-aws:main@sha256:81818f1b7a19af3e0c4a01acaa68fc2dc991ad225a6581743e9e13501e8ca4f9
+    image: velero/velero-plugin-for-aws:main@sha256:20b83fe25d2560d380179f8b840e3bb8e9f7c59575f9fc2b9a2c76836764d452
     imagePullPolicy: IfNotPresent
     volumeMounts:
       - mountPath: /target
