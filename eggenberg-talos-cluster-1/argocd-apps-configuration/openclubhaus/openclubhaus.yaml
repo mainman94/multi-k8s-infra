@@ -47,7 +47,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate
-          image: ghcr.io/mainman94/openclubhouse:sha-a1a4019@sha256:7445f9b7177548496db7ed198eb7af60a1fedaafe44227402ea29fab51249219
+          image: ghcr.io/mainman94/openclubhouse:sha-5b0d079@sha256:052a14e5995f1e8e9d1c291f81b174605f8bde680db30c744d35119ce72daa0d
           args: [migrate]
           env:
             - name: OCH_MIGRATE_DATABASE_URL
@@ -69,7 +69,7 @@ spec:
               memory: 128Mi
       containers:
         - name: app
-          image: ghcr.io/mainman94/openclubhouse:sha-a1a4019@sha256:7445f9b7177548496db7ed198eb7af60a1fedaafe44227402ea29fab51249219
+          image: ghcr.io/mainman94/openclubhouse:sha-5b0d079@sha256:052a14e5995f1e8e9d1c291f81b174605f8bde680db30c744d35119ce72daa0d
           args: [serve]
           ports:
             - name: http
