@@ -12,6 +12,26 @@
 	}
 }
 
+# redirect <slug>: ask the app where an old address moved (301). Any other
+# answer continues with the static files, i.e. ends in the normal 404.
+(redirect) {
+	vars redirect_lookup 1
+	reverse_proxy 127.0.0.1:8090 {
+		method GET
+		rewrite /redirects
+		header_up X-Och-Slug {args[0]}
+		header_up X-Forwarded-Uri {uri}
+		transport http {
+			dial_timeout 1s
+			response_header_timeout 2s
+		}
+		@none status 4xx 5xx
+		handle_response @none {
+			file_server
+		}
+	}
+}
+
 :8081 {
 	# Club sites may only load their own resources: "no third parties".
 	header {
@@ -40,10 +60,34 @@
 		}
 		handle {
 			root * /srv/sites/{http.request.host.labels.2}
-			file_server
+			# route keeps the written order: files first, the app only on a miss.
+			route {
+				# WordPress short links share their path with the home page.
+				@shortlink `path('/') && (query({'p': '*'}) || query({'page_id': '*'}))`
+				route @shortlink {
+					import redirect {http.request.host.labels.2}
+				}
+				file_server {
+					pass_thru
+				}
+				import redirect {http.request.host.labels.2}
+			}
 		}
 	}
 	handle {
 		respond "Not found" 404
+	}
+
+	# The app did not answer a redirect lookup: same result as "no redirect".
+	# Errors of the public API keep their status.
+	handle_errors 502 503 504 {
+		@lookup vars redirect_lookup 1
+		route @lookup {
+			file_server {
+				status 200
+				pass_thru
+			}
+			respond 404
+		}
 	}
 }
