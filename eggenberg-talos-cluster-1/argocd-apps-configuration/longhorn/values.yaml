@@ -1,5 +1,12 @@
 defaultSettings:
   defaultReplicaCount: "2"
+  # Defaults (30% reserved per disk, 25% must stay free) locked ~50-60% of
+  # each disk away from Longhorn and blocked replica rebuilds on nb-1.
+  # 10% each still leaves the shared EPHEMERAL partition room for images/logs.
+  # storageReservedPercentageForDefaultDisk only applies to NEW disks; existing
+  # disks were patched once (nodes.longhorn.io spec.disks.*.storageReserved).
+  storageMinimalAvailablePercentage: "10"
+  storageReservedPercentageForDefaultDisk: "10"
   # Default (12%) reserves 474m/474m/954m per node for instance-managers on
   # this cluster, ~10x actual usage (20-102m observed) and the main driver of
   # the KubeCPUOvercommit alert. 5% still covers observed load with margin.
