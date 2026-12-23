@@ -1,4 +1,4 @@
-# Serves the published club sites from the shared volume, one directory per
+# Serves the published club sites from the disk of the pod, one directory per
 # slug, on <slug>.hauptmann.dev. Production twin of deploy/caddy/Caddyfile.dev
 # in mainman94/openclubhouse; TLS ends at the Gateway, so plain HTTP here.
 {
@@ -54,8 +54,20 @@
 				header_up X-Forwarded-For {client_ip}
 			}
 		}
+		# Members' area: the app checks the visitor's cookie. Its files are in
+		# .members and .private, which no site slug can name.
+		@intern path /intern /intern/*
+		handle @intern {
+			reverse_proxy 127.0.0.1:8090 {
+				header_up X-Och-Slug {http.request.host.labels.2}
+				header_up X-Forwarded-For {client_ip}
+			}
+		}
 		handle_path /media/* {
 			root * /srv/media/{http.request.host.labels.2}
+			# Another instance may have the file already: no cache may keep the 404.
+			@missing not file
+			header @missing Cache-Control no-store
 			file_server
 		}
 		handle {
