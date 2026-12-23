@@ -1,4 +1,4 @@
-# openclubhaus pod: Gateway Envoy ("ingress") reaches the admin/API (8080) and
+# Admin instances: Gateway Envoy ("ingress") reaches the admin/API (8080) and
 # the club sites (8081); kubelet probes come from "host". Egress: DNS,
 # Postgres, and Keycloak's public hostname (OIDC discovery/JWKS, admin API).
 apiVersion: cilium.io/v2
@@ -18,6 +18,14 @@ spec:
             - port: "8080"
               protocol: TCP
             - port: "8081"
+              protocol: TCP
+    # Web instances copy the uploads.
+    - fromEndpoints:
+        - matchLabels:
+            app: openclubhaus-web
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP
   egress:
     - toEndpoints:
@@ -39,6 +47,13 @@ spec:
         - ports:
             - port: "5432"
               protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app: openclubhaus-s3
+      toPorts:
+        - ports:
+            - port: "7070"
+              protocol: TCP
     - toFQDNs:
         - matchName: auth.hauptmann.dev
       toPorts:
@@ -58,6 +73,8 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app: openclubhaus
+        - matchLabels:
+            app: openclubhaus-web
       toPorts:
         - ports:
             - port: "5432"
@@ -126,6 +143,78 @@ spec:
             - port: "443"
               protocol: TCP
 ---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: openclubhaus-web-netpol
+spec:
+  # Web instances: visitors come through the Gateway to Caddy (8081); the app
+  # behind it answers only probes. No way out except Postgres and the uploads.
+  endpointSelector:
+    matchLabels:
+      app: openclubhaus-web
+  ingress:
+    - fromEntities:
+        - ingress
+        - host
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: och-postgres
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app: openclubhaus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: openclubhaus-s3-netpol
+spec:
+  # No egress rule: the default deny below leaves it no way out.
+  endpointSelector:
+    matchLabels:
+      app: openclubhaus-s3
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: openclubhaus
+      toPorts:
+        - ports:
+            - port: "7070"
+              protocol: TCP
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "7070"
+              protocol: TCP
+---
 # Baseline for scanners that only know Kubernetes NetworkPolicy: deny all.
 # Cilium unions the allow rules of every policy on a pod, so the Cilium
 # policy above stays the one that decides.
@@ -136,6 +225,8 @@ metadata:
   namespace: openclubhaus
 spec:
   podSelector:
-    matchLabels:
-      app: openclubhaus
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [openclubhaus, openclubhaus-web, openclubhaus-s3]
   policyTypes: [Ingress, Egress]

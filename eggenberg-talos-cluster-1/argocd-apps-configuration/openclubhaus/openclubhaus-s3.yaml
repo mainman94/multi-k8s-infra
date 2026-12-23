@@ -1,0 +1,127 @@
+# Object storage for the uploads of the clubs: versitygw keeps every object as a
+# plain file on the volume. One pod is enough: while it is away only uploads and
+# new web instances wait, the club sites have their own copies.
+# To move to a provider, copy the bucket and change OCH_S3_* in openclubhaus.yaml.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openclubhaus-s3
+  namespace: openclubhaus
+  annotations:
+    # The only copy of the uploads.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openclubhaus-s3
+  namespace: openclubhaus
+  labels:
+    app: openclubhaus-s3
+  annotations:
+    # versitygw has no option to read the key from a file.
+    checkov.io/skip1: CKV_K8S_35=versitygw takes its root key only as an env var
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RWO volume
+  selector:
+    matchLabels:
+      app: openclubhaus-s3
+  template:
+    metadata:
+      labels:
+        app: openclubhaus-s3
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # A bucket is a directory.
+        - name: bucket
+          image: &image versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+          command: [mkdir, -p, /data/buckets/uploads]
+          volumeMounts: &mounts
+            - name: data
+              mountPath: /data
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+      containers:
+        - name: versitygw
+          image: *image
+          ports:
+            - name: s3
+              containerPort: 7070
+          env:
+            - name: ROOT_ACCESS_KEY
+              value: openclubhaus
+            - name: ROOT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: openclubhaus-s3
+                  key: secret-key
+            - name: VGW_BACKEND
+              value: posix
+            - name: VGW_BACKEND_ARG
+              value: /data/buckets
+            # An upload the app has confirmed must survive a power cut.
+            - name: VGW_BACKEND_ARGS
+              value: --fsync
+            - name: VGW_QUIET
+              value: "true"
+          volumeMounts: *mounts
+          securityContext: *restricted
+          readinessProbe:
+            tcpSocket:
+              port: s3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: s3
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: openclubhaus-s3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openclubhaus-s3
+  namespace: openclubhaus
+spec:
+  selector:
+    app: openclubhaus-s3
+  ports:
+    - name: s3
+      port: 7070
+      targetPort: s3

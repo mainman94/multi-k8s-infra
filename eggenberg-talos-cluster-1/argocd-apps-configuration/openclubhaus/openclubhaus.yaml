@@ -1,6 +1,10 @@
-# One pod: the app (API, admin SPA, publisher) writes sites and media to the
-# volume, Caddy serves them. Single replica because of the RWO volume, hence
-# Recreate. Migrations run as an init container with the owner role.
+# Admin instances: API, admin SPA, uploads and background jobs. Uploads live in
+# openclubhaus-s3, everything else in Postgres, so any number can run. The club
+# sites are served by openclubhaus-web. Migrations run as an init container with
+# the owner role; pods that start together wait for each other.
+#
+# The volume of the single pod before (up to v0.3.1). It holds only rebuilt
+# sites and is no longer mounted; delete it once the new setup has proven itself.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -24,9 +28,11 @@ metadata:
     # The app reads its configuration from the environment only (no *_FILE).
     checkov.io/skip1: CKV_K8S_35=openclubhaus takes secrets only as env vars
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
-    type: Recreate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: openclubhaus
@@ -35,6 +41,16 @@ spec:
       labels:
         app: openclubhaus
     spec:
+      # Preferred, not required: with a node down an update must still find a place.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: openclubhaus
       imagePullSecrets:
         - name: ghcr-pull
       automountServiceAccountToken: false
@@ -47,7 +63,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate
-          image: ghcr.io/mainman94/openclubhouse:sha-65545f2@sha256:49e9a1a961cfd6bb3ca8fd32ad60266e3d4c357c689176e8fe4c2ebcbee6b63c
+          image: ghcr.io/mainman94/openclubhouse:sha-e1d5703@sha256:6b9a58e6c17d6d77e8d2632359aac5471dd947a51a4100ab29c3210a8719f9d8
           args: [migrate]
           env:
             - name: OCH_MIGRATE_DATABASE_URL
@@ -69,7 +85,7 @@ spec:
               memory: 128Mi
       containers:
         - name: app
-          image: ghcr.io/mainman94/openclubhouse:sha-65545f2@sha256:49e9a1a961cfd6bb3ca8fd32ad60266e3d4c357c689176e8fe4c2ebcbee6b63c
+          image: ghcr.io/mainman94/openclubhouse:sha-e1d5703@sha256:6b9a58e6c17d6d77e8d2632359aac5471dd947a51a4100ab29c3210a8719f9d8
           args: [serve]
           ports:
             - name: http
@@ -93,6 +109,17 @@ spec:
             - name: OCH_RESERVED_SLUGS
               value: >-
                 openclubhouse,argo,argo-workflows-rp,audiobookshelf,auth,bambuddy,bazarr,cloud,collabora,dev,dockhand,domainkey,exercise,firefly-iii,git,grafana,home,id,jellyfin,jellystat,kargo,links,navidrome,paperless,passwords,prowlarr,radarr,registry,rollouts-reverse-proxy,sabnzbd,seerr,simcp,sonarr,status,strapi,swiparr,test,umami,vault,wealth,wopiserver,www
+            - name: OCH_S3_ENDPOINT
+              value: http://openclubhaus-s3:7070
+            - name: OCH_S3_BUCKET
+              value: uploads
+            - name: OCH_S3_ACCESS_KEY
+              value: openclubhaus
+            - name: OCH_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: openclubhaus-s3
+                  key: secret-key
           envFrom:
             - secretRef:
                 name: openclubhaus-keycloak
@@ -102,9 +129,14 @@ spec:
             - name: tmp
               mountPath: /tmp
           securityContext: *restricted
+          # Keep serving until the Gateway has stopped sending requests here.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             periodSeconds: 10
           livenessProbe:
@@ -137,6 +169,11 @@ spec:
             - name: caddy-config
               mountPath: /config
           securityContext: *restricted
+          # Keep serving until the Gateway has stopped sending requests here.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
           readinessProbe:
             tcpSocket:
               port: sites
@@ -154,8 +191,8 @@ spec:
               memory: 128Mi
       volumes:
         - name: data
-          persistentVolumeClaim:
-            claimName: openclubhaus-data
+          emptyDir:
+            sizeLimit: 1Gi
         - name: tmp
           emptyDir: {}
         - name: caddyfile

@@ -1,0 +1,191 @@
+# Web instances: serve the club sites, their forms and members' areas. Each builds
+# all sites from Postgres onto its own disk and copies the uploads from an admin
+# instance, so visitors notice neither an update nor an outage of the others.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openclubhaus-web
+  namespace: openclubhaus
+  labels:
+    app: openclubhaus-web
+  annotations:
+    # The app reads its configuration from the environment only (no *_FILE).
+    checkov.io/skip1: CKV_K8S_35=openclubhaus takes secrets only as env vars
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: openclubhaus-web
+  template:
+    metadata:
+      labels:
+        app: openclubhaus-web
+    spec:
+      # Preferred, not required: with a node down an update must still find a place.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: openclubhaus-web
+      imagePullSecrets:
+        - name: ghcr-pull
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ghcr.io/mainman94/openclubhouse:sha-e1d5703@sha256:6b9a58e6c17d6d77e8d2632359aac5471dd947a51a4100ab29c3210a8719f9d8
+          args: [serve]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OCH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: och-app-db
+                  key: uri
+            # Makes this a web instance.
+            - name: OCH_ADMIN_URL
+              value: http://openclubhaus:8080
+            - name: OCH_SITE_URL
+              value: https://{slug}.hauptmann.dev/
+            - name: OCH_SITES_DIR
+              value: /srv/sites
+            - name: OCH_MEDIA_DIR
+              value: /srv/media
+          volumeMounts:
+            - name: data
+              mountPath: /srv
+            - name: tmp
+              mountPath: /tmp
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # Keep serving until the Gateway has stopped sending requests here.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          # Ready once all sites are built and all uploads are here.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+        - name: caddy
+          image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+          args: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+          ports:
+            - name: sites
+              containerPort: 8081
+          volumeMounts:
+            - name: data
+              mountPath: /srv
+              readOnly: true
+            - name: caddyfile
+              mountPath: /etc/caddy
+            - name: caddy-state
+              mountPath: /data
+            - name: caddy-config
+              mountPath: /config
+          securityContext: *restricted
+          # Keep serving until the Gateway has stopped sending requests here.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: sites
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: sites
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 10Gi
+        - name: tmp
+          emptyDir: {}
+        - name: caddyfile
+          configMap:
+            name: openclubhaus-caddy
+        - name: caddy-state
+          emptyDir: {}
+        - name: caddy-config
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openclubhaus-web
+  namespace: openclubhaus
+spec:
+  selector:
+    app: openclubhaus-web
+  ports:
+    - name: sites
+      port: 8081
+      targetPort: sites
+---
+# Node drains take one instance at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: openclubhaus-web
+  namespace: openclubhaus
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app: openclubhaus-web
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: openclubhaus
+  namespace: openclubhaus
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app: openclubhaus

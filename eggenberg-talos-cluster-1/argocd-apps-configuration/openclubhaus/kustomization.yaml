@@ -1,6 +1,6 @@
 # openclubhaus: club homepages (mainman94/openclubhouse). The admin SPA and API
 # answer on openclubhouse.hauptmann.dev, every club site on <slug>.hauptmann.dev
-# (Caddy sidecar serving the published static files). Routes live in
+# (openclubhaus-web, Caddy next to the app). Uploads are in openclubhaus-s3. Routes live in
 # ../cilium-gateway/service_openclubhaus.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -9,7 +9,9 @@ resources:
   - openclubhaus-externalsecrets.yaml
   - openclubhaus-postgres.yaml
   - openclubhaus-backup.yaml
+  - openclubhaus-s3.yaml
   - openclubhaus.yaml
+  - openclubhaus-web.yaml
   - openclubhaus-netpol.yaml
   - openclubhaus-podmonitor.yaml
 # Hash suffix: a Caddyfile change rolls the pod.
