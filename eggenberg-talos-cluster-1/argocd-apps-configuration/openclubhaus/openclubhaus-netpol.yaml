@@ -1,6 +1,6 @@
 # Admin instances: Gateway Envoy ("ingress") reaches the admin UI and API (8080);
-# kubelet probes come from "host". Egress: DNS, Postgres, the uploads, and
-# Keycloak's public hostname (OIDC discovery/JWKS, admin API).
+# kubelet probes come from "host". Egress: DNS, Postgres, the uploads,
+# Keycloak's public hostname (OIDC discovery/JWKS, admin API) and public websites.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -56,6 +56,26 @@ spec:
         - matchName: auth.hauptmann.dev
       toPorts:
         - ports:
+            - port: "443"
+              protocol: TCP
+    # Any public website: images for the WordPress import, form webhooks. Not
+    # the home network (the app refuses private addresses itself, too).
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 0.0.0.0/8
+            - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 127.0.0.0/8
+            - 169.254.0.0/16
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 224.0.0.0/4
+            - 240.0.0.0/4
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
             - port: "443"
               protocol: TCP
 ---
