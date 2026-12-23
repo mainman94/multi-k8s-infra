@@ -141,7 +141,7 @@ spec:
       volumes:
         - name: data
           emptyDir:
-            sizeLimit: 10Gi
+            sizeLimit: 12Gi # all uploads (openclubhaus-s3) and the built sites
         - name: tmp
           emptyDir: {}
         - name: caddyfile
