@@ -58,6 +58,13 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # Mail relay (submission, STARTTLS).
+    - toFQDNs:
+        - matchName: smtp-relay.brevo.com
+      toPorts:
+        - ports:
+            - port: "587"
+              protocol: TCP
     # Any public website: images for the WordPress import, form webhooks. Not
     # the home network (the app refuses private addresses itself, too).
     - toCIDRSet:

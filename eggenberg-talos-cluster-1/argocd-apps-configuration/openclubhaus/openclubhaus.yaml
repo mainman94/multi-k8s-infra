@@ -109,6 +109,10 @@ spec:
             - name: OCH_RESERVED_SLUGS
               value: >-
                 openclubhouse,argo,argo-workflows-rp,audiobookshelf,auth,bambuddy,bazarr,cloud,collabora,dev,dockhand,domainkey,exercise,firefly-iii,git,grafana,home,id,jellyfin,jellystat,kargo,links,navidrome,paperless,passwords,prowlarr,radarr,registry,rollouts-reverse-proxy,sabnzbd,seerr,simcp,sonarr,status,strapi,swiparr,test,umami,vault,wealth,wopiserver,www
+            - name: OCH_SMTP_ADDR
+              value: smtp-relay.brevo.com:587
+            - name: OCH_MAIL_FROM
+              value: noreply@hauptmann.dev
             - name: OCH_S3_ENDPOINT
               value: http://openclubhaus-s3:7070
             - name: OCH_S3_BUCKET
@@ -123,6 +127,8 @@ spec:
           envFrom:
             - secretRef:
                 name: openclubhaus-keycloak
+            - secretRef:
+                name: openclubhaus-smtp
           volumeMounts:
             - name: data
               mountPath: /srv
