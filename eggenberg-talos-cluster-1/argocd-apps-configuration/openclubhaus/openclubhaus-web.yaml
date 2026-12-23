@@ -47,7 +47,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: ghcr.io/mainman94/openclubhouse:sha-356247d@sha256:633f8901cd94eb9849e1269e4f3e895446b28e763841345e96aba13021cad11d
+          image: ghcr.io/mainman94/openclubhouse:sha-0f73f88@sha256:1c0624f85f05337c8beda8e236d95e0751859537fc859d2ca17f7dd7a82123ee
           args: [serve]
           ports:
             - name: http
