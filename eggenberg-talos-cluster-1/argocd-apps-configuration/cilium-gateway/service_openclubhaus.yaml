@@ -17,6 +17,9 @@ spec:
     - group: ""
       kind: Service
       name: openclubhaus
+    - group: ""
+      kind: Service
+      name: openclubhaus-web
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -48,6 +51,6 @@ spec:
     - "*.hauptmann.dev"
   rules:
     - backendRefs:
-        - name: openclubhaus
+        - name: openclubhaus-web
           namespace: openclubhaus
           port: 8081
