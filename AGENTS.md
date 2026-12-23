@@ -64,16 +64,18 @@ Every Application uses `project: homelab` (`argocd-apps/argocd-project/homelab.y
 schemas over the network, so it stays in CI and in `make kubeconform`.
 
 Two more hooks cover the workflows: **`actionlint`** (schema, expressions and
-the shell in `run:` blocks) and **`zizmor`** (CI/CD security patterns). zizmor
-earns its place here because of `renovate-ai-automerge.yml`: a
-`pull_request_target` workflow holding write permissions. Its ignore, with the
-reasoning, is in `.github/zizmor.yml` — that workflow never checks the PR out
-and gates on the head branch living in this repository, which is what makes
-the trigger safe.
+the shell in `run:` blocks) and **`zizmor`** (CI/CD security patterns). Its
+configuration is in `.github/zizmor.yml`.
 
-The rules both bot gates decide by live in `.github/scripts/merge-gate.js`,
-tested by `merge-gate.test.js` (the `merge-gate-tests` hook). Both workflows
-load the file from the **base** commit, never the PR's copy, so a PR cannot
+**Renovate PRs are judged by the central merge gate**, `mainman94/merge-gate`:
+a scheduled workflow there (GitHub App `ph-merge-gate`) reviews the open
+Renovate PRs of every repo in its `policy.json` and enables auto-merge on the
+ones that pass. Its rules live in that repo, so nothing here can loosen them.
+The old in-repo `renovate-ai-automerge.yml` is gone.
+
+The rules the Kargo gate decides by live in `.github/scripts/merge-gate.js`,
+tested by `merge-gate.test.js` (the `merge-gate-tests` hook). The workflow
+loads the file from the **base** commit, never the PR's copy, so a PR cannot
 loosen the rules that judge it. Every action reference is pinned to a **commit SHA** with
 the tag in a trailing comment; Renovate keeps the digests current.
 
@@ -149,8 +151,9 @@ renaming a job in `ci.yml` or `argocd-lint.yml` without updating the ruleset
 leaves every PR permanently `blocked` waiting for a check that no longer
 reports under that name.
 
-The bot merge gates (`renovate-ai-automerge.yml`, `kargo-automerge.yml`) are
-not required checks, so each one must switch auto-merge off itself when it rejects.
+The bot merge gates (`kargo-automerge.yml` here, and the central
+`mainman94/merge-gate` for Renovate) are not required checks, so each one must
+switch auto-merge off itself when it rejects.
 
 ## Conventions
 

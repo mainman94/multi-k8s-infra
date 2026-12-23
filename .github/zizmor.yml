@@ -2,18 +2,6 @@
 # comments so the reason is written down once, next to the rule.
 
 rules:
-  dangerous-triggers:
-    ignore:
-      # renovate-ai-automerge.yml uses pull_request_target deliberately: it
-      # needs write permissions to approve and merge, which a pull_request
-      # run on a Renovate branch does not get. The risk that trigger normally
-      # carries — running untrusted PR code with a privileged token — does
-      # not apply here: the workflow never checks the PR out. Its only
-      # checkout is the base commit's .github/scripts (the gate rules, from
-      # main), and its first condition
-      # requires the head branch to live in this repository, so a fork PR
-      # cannot reach the merge path at all.
-      - renovate-ai-automerge.yml
   unpinned-uses:
     config:
       policies:

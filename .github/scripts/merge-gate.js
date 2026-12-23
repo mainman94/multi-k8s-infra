@@ -1,54 +1,11 @@
-// Pure checks behind the bot merge gates (renovate-ai-automerge.yml,
-// kargo-automerge.yml). The workflows fetch the PR files and act on the
-// result; everything that decides lives here and is tested in
-// merge-gate.test.js. The workflows load this file from the base commit, so a
-// PR cannot change the rules that judge it.
+// Pure checks behind the Kargo merge gate (kargo-automerge.yml). The workflow
+// fetches the PR files and acts on the result; everything that decides lives
+// here and is tested in merge-gate.test.js. The workflow loads this file from
+// the base commit, so a PR cannot change the rules that judge it.
+//
+// Renovate PRs are judged by the central merge gate (mainman94/merge-gate),
+// which keeps its own copy of the Renovate rules.
 "use strict";
-
-const VERSION_LINE = [
-  /^[+-]\s*-?\s*(version|appversion|tag|imagetag|targetrevision|digest)\s*:\s*["']?[^"'\s]+["']?\s*$/i,
-  /^[+-]\s*image\s*:\s*[^"'\s]+:[^"'\s]+["']?\s*$/i,
-];
-const RISKY =
-  /(clusterrole|clusterrolebinding|rolebinding|serviceaccount|networkpolicy|ingress|hostnetwork|privileged|allowprivilegeescalation|capabilities|securitycontext|runasuser|runasnonroot|podsecurity|webhook|rbac)/i;
-
-// Renovate hard gate: which changed paths a bot bump may touch at all.
-// .pre-commit-config.yaml passes the YAML-only check but pins hooks that
-// execute arbitrary code in CI, so it is treated like a workflow edit.
-function renovateHardGate(paths) {
-  const badExt = paths.filter((p) => !p.endsWith(".yaml") && !p.endsWith(".yml"));
-  const forbidden = paths.filter(
-    (p) =>
-      p.startsWith(".github/") ||
-      p === ".pre-commit-config.yaml" ||
-      p.endsWith(".md") ||
-      p.endsWith(".sh") ||
-      p.endsWith(".json") ||
-      p.endsWith(".tf"),
-  );
-  return { badExt, forbidden, tooMany: paths.length > 30 };
-}
-
-// Changed lines of a set of unified-diff patches, without the file headers.
-function diffLines(patches) {
-  return patches
-    .flatMap((p) => (p || "").split("\n"))
-    .filter(
-      (line) =>
-        (line.startsWith("+") || line.startsWith("-")) && !line.startsWith("+++") && !line.startsWith("---"),
-    );
-}
-
-// True when every changed line is a version/tag/digest line and none of them
-// touches a security-relevant key.
-function onlyVersionBumps(patches) {
-  const lines = diffLines(patches);
-  return (
-    lines.length > 0 &&
-    lines.every((line) => VERSION_LINE.some((re) => re.test(line))) &&
-    !lines.some((line) => RISKY.test(line.slice(1)))
-  );
-}
 
 const KARGO_VALUES = /^eggenberg-talos-cluster-1\/argocd-apps-configuration\/pmhme-chart\/[^/]+\/values\.yaml$/;
 const KARGO_APP = /^eggenberg-talos-cluster-1\/argocd-apps\/pmhme\/pmhme-[^/]+\.yaml$/;
@@ -75,4 +32,4 @@ function kargoRejects(files) {
   return "";
 }
 
-module.exports = { renovateHardGate, onlyVersionBumps, kargoRejects };
+module.exports = { kargoRejects };

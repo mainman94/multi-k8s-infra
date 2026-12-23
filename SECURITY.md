@@ -30,8 +30,7 @@ ServiceAccount or RBAC binding defined here.
 - **kube-linter and checkov** run on every pull request, and all three are
   required status checks on `main`.
 - **Every action reference is pinned to a commit SHA**, and `zizmor` audits
-  the workflows — including `renovate-ai-automerge.yml`, which uses
-  `pull_request_target` deliberately and never checks the pull request out.
+  the workflows. None of them uses `pull_request_target`.
 
 ## Vulnerabilities in the deployed applications
 
