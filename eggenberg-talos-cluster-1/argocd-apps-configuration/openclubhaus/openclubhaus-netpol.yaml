@@ -1,6 +1,6 @@
-# Admin instances: Gateway Envoy ("ingress") reaches the admin/API (8080) and
-# the club sites (8081); kubelet probes come from "host". Egress: DNS,
-# Postgres, and Keycloak's public hostname (OIDC discovery/JWKS, admin API).
+# Admin instances: Gateway Envoy ("ingress") reaches the admin UI and API (8080);
+# kubelet probes come from "host". Egress: DNS, Postgres, the uploads, and
+# Keycloak's public hostname (OIDC discovery/JWKS, admin API).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -16,8 +16,6 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
-              protocol: TCP
-            - port: "8081"
               protocol: TCP
     # Web instances copy the uploads.
     - fromEndpoints:
