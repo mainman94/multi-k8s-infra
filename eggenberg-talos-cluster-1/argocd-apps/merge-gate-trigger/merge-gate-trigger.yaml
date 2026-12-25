@@ -1,0 +1,28 @@
+# Starts the central merge gate (mainman94/merge-gate, workflow merge-gate.yml)
+# every hour from inside the cluster. GitHub's own schedule for that
+# workflow runs 4-8 hours late and drops most extra slots, so the gate sat
+# idle for half a day at a time. The workflow keeps its own schedule as a
+# fallback; a run with nothing new costs no model call.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: merge-gate-trigger
+  namespace: argocd
+  labels:
+    category: automation
+spec:
+  project: homelab
+  source:
+    repoURL: https://github.com/mainman94/multi-k8s-infra
+    targetRevision: main
+    path: eggenberg-talos-cluster-1/argocd-apps-configuration/merge-gate-trigger
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: merge-gate-trigger
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

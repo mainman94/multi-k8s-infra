@@ -1,0 +1,61 @@
+# Hourly workflow_dispatch of merge-gate.yml on main. The gate itself runs on
+# GitHub with its own App token; this pod only holds the dispatch token.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: merge-gate-trigger
+  namespace: merge-gate-trigger
+spec:
+  schedule: "17 * * * *"
+  timeZone: Europe/Vienna
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app: merge-gate-trigger
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dispatch
+              image: curlimages/curl:8.24.0
+              command: [sh, -c]
+              args:
+                - |
+                  curl --fail-with-body -sS -X POST \
+                    -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+                    -H "Accept: application/vnd.github+json" \
+                    -H "X-GitHub-Api-Version: 2022-11-28" \
+                    https://api.github.com/repos/mainman94/merge-gate/actions/workflows/merge-gate.yml/dispatches \
+                    -d '{"ref":"main"}'
+                  echo "merge gate dispatched"
+              env:
+                - name: GITHUB_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: merge-gate-trigger
+                      key: GITHUB_TOKEN
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
