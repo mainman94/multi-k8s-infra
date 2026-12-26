@@ -1,0 +1,30 @@
+# The dispatch pod talks to DNS and api.github.com only; nothing talks to it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: merge-gate-trigger-netpol
+  namespace: merge-gate-trigger
+spec:
+  endpointSelector:
+    matchLabels:
+      app: merge-gate-trigger
+  ingress: []
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          # Lets Cilium learn the IPs behind the toFQDNs rule below.
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
