@@ -39,6 +39,7 @@ spec:
     - https://kyverno.github.io/kyverno/
     - https://opensource.ncsa.illinois.edu/charts/
     - https://prometheus-community.github.io/helm-charts
+    - https://robusta-charts.storage.googleapis.com
     - https://victoriametrics.github.io/helm-charts/
     - https://vmware-tanzu.github.io/helm-charts
     - https://zotregistry.dev/helm-charts

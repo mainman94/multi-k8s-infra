@@ -19,8 +19,11 @@ permissions: {}
 jobs:
   automerge:
     name: Enable auto-merge for Kargo promotions
+    # Kargo opens its PRs with the owner's token. The author check keeps an App
+    # that can push branches here (HolmesGPT) from using the kargo/ prefix.
     if: >
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
       startsWith(github.event.pull_request.head.ref, 'kargo/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
