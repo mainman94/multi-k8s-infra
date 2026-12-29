@@ -10,7 +10,7 @@ spec:
   project: homelab
   sources:
     - repoURL: https://zotregistry.dev/helm-charts
-      targetRevision: 0.2.2
+      targetRevision: 0.2.3
       chart: zot
       helm:
         valueFiles:
