@@ -79,6 +79,11 @@ loads the file from the **base** commit, never the PR's copy, so a PR cannot
 loosen the rules that judge it. Every action reference is pinned to a **commit SHA** with
 the tag in a trailing comment; Renovate keeps the digests current.
 
+Hook repos in `.pre-commit-config.yaml` follow the same rule: `rev:` is a
+commit SHA with a `# frozen: <tag>` comment. Renovate reads that comment to
+update both, but it cannot convert a plain tag, so freeze a new hook yourself
+(`prek update --freeze`).
+
 Two hooks are repo-specific:
 
 - **`kustomize-build`** — builds every kustomization under the cluster directory. A
