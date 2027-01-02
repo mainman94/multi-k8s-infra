@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: holmesgpt
+  namespace: argocd
+  labels:
+    category: monitoring
+spec:
+  # yamllint disable rule:line-length
+  project: homelab
+  sources:
+    - repoURL: https://robusta-charts.storage.googleapis.com
+      targetRevision: 0.50.0
+      chart: holmes
+      helm:
+        valueFiles:
+          - $values/eggenberg-talos-cluster-1/argocd-apps-configuration/holmesgpt/values.yaml
+    - repoURL: https://github.com/mainman94/multi-k8s-infra
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/mainman94/multi-k8s-infra
+      targetRevision: main
+      path: "eggenberg-talos-cluster-1/argocd-apps-configuration/holmesgpt"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: holmesgpt
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        # restricted rejects the chart's GitHub MCP pod, which has no
+        # securityContext and no value to set one.
+        pod-security.kubernetes.io/enforce: baseline
+        pod-security.kubernetes.io/audit: baseline
+        pod-security.kubernetes.io/warn: baseline
+        # yamllint enable rule:line-length

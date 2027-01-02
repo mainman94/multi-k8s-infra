@@ -130,6 +130,8 @@ configs:
         - ServerStatusRequest
     # Dex/Pocket ID OIDC
     url: https://argo.hauptmann.dev
+    # API token only, no login. Used by HolmesGPT (argocd-apps/holmesgpt).
+    accounts.holmesgpt: apiKey
     dex.config: |
       connectors:
         - type: oidc
@@ -156,6 +158,8 @@ configs:
     policy.csv: |
       # Pocket ID homelab group has full admin privileges
       g, homelab, role:admin
+      # HolmesGPT only reads
+      g, holmesgpt, role:readonly
     policy.default: role:readonly
     scopes: "[groups, email]"
   secret:

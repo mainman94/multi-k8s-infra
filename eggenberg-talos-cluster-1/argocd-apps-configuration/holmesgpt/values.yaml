@@ -1,0 +1,121 @@
+# HolmesGPT: answers questions about the cluster by reading Kubernetes, ArgoCD,
+# GitHub and VictoriaMetrics. Read-only in the cluster (the chart's ClusterRole
+# has only get/list/watch and no Secrets) and in ArgoCD. The one thing it can
+# write is a branch and a pull request in multi-k8s-infra.
+#
+# There is no ingress. Use it with
+#   kubectl -n holmesgpt port-forward svc/holmesgpt-holmes 8080:80
+# and the X-API-Key from the Secret holmesgpt-api-auth.
+
+enableTelemetry: false
+# ANTHROPIC_API_KEY and ARGOCD_AUTH_TOKEN (holmesgpt-externalsecrets.yaml).
+extraEnvVarsSecrets:
+  - holmesgpt-credentials
+# The chart would generate a new key on every ArgoCD render.
+apiAuth:
+  existingSecret: holmesgpt-api-auth
+modelList:
+  opus:
+    api_key: envRef:ANTHROPIC_API_KEY
+    model: anthropic/claude-opus-5-5
+  sonnet:
+    api_key: envRef:ANTHROPIC_API_KEY
+    model: anthropic/claude-sonnet-5-5
+additionalEnvVars:
+  # Default from modelList; a request can pick another with "model".
+  - name: MODEL
+    value: opus
+  # Holmes sends a temperature by default, which these models reject.
+  - name: TEMPERATURE
+    value: none
+  # Use the bundled model catalog, so no egress to raw.githubusercontent.com.
+  - name: LITELLM_LOCAL_MODEL_COST_MAP
+    value: "True"
+  - name: LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS
+    value: "True"
+  - name: ARGOCD_SERVER
+    value: argocd-server.argocd.svc.cluster.local:80
+  # argocd-server runs with server.insecure (TLS ends at the Gateway).
+  - name: ARGOCD_OPTS
+    value: --plaintext
+  # The root filesystem is read-only.
+  - name: HOME
+    value: /tmp
+toolsets:
+  argocd/core:
+    enabled: true
+  prometheus/metrics:
+    enabled: true
+    subtype: victoriametrics
+    config:
+      prometheus_url: http://vmsingle-vm.victoria-metrics-k8s-stack.svc.cluster.local:8428
+  bash:
+    enabled: true
+    config:
+      builtin_allowlist: core
+  # Fetching arbitrary URLs would let text in a log line send data out.
+  internet:
+    enabled: false
+  connectivity_check:
+    enabled: false
+  # Robusta's SaaS, not used here.
+  robusta:
+    enabled: false
+# GitHub through the App ph-holmes, installed on multi-k8s-infra only. The App's
+# key lives in the MCP pod, not in the Holmes pod.
+mcpAddons:
+  auth:
+    existingSecret: holmesgpt-mcp-auth
+  github:
+    enabled: true
+    auth:
+      githubApp:
+        secretName: holmesgpt-github-app
+    config:
+      # Off, because the server adds these to `tools`, merge_pull_request included.
+      toolsets: ""
+      # Allowlist, enforced by the MCP server. Holmes may push a branch and
+      # open a pull request. Left out on purpose: merge_pull_request,
+      # pull_request_review_write, actions_run_trigger, delete_file.
+      tools: >-
+        get_file_contents,get_repository_tree,search_code,list_commits,get_commit,list_branches,list_pull_requests,search_pull_requests,pull_request_read,list_issues,search_issues,issue_read,actions_list,actions_get,get_job_logs,create_branch,create_or_update_file,push_files,create_pull_request,update_pull_request
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    llmInstructions: |
+      The cluster is managed by GitOps from mainman94/multi-k8s-infra: ArgoCD
+      syncs whatever is on main. For a failing app, look at the recent commits
+      and pull requests that touched it. Read AGENTS.md before changing a file.
+
+      Open a pull request only when the user asks for one. Work on a new branch
+      named holmes/<topic>, change as little as possible, and explain the cause
+      and the evidence in the description. Never put secrets or raw logs in it:
+      the repository is public. You cannot merge; the user decides that.
+crdPermissions:
+  flux: false
+  kafka: false
+  crossplane: false
+  istio: false
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+resources:
+  requests:
+    cpu: 100m
+    memory: 1Gi
+  limits:
+    cpu: 1000m
+    memory: 2Gi
