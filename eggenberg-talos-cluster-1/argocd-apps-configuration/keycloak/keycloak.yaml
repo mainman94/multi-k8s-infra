@@ -24,7 +24,7 @@ spec:
   # publish; the digest pins the build. Renovate bumps both, grouped with the
   # operator (.github/renovate.json). The image carries the `homelab` login
   # theme; realms opt in via login_theme in homelab/terraform/keycloak.
-  image: ghcr.io/mainman94/keycloak:26.8.4@sha256:1b981e22855df055e7e2fb7ee90b44014f20a11ffd95d92c5f62aebe52841b1d
+  image: ghcr.io/mainman94/keycloak:26.8.4@sha256:3ddac3732df49a95e70feb779e7f41c0dff2d6cec4f6f858fb95dc037fefac1d
   startOptimized: true
   # Operator checks per update whether a rolling update is safe (patch releases)
   # and only recreates when it is not. The default, RecreateOnImageChange, scales
